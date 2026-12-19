@@ -51,6 +51,7 @@
 #   (le template garde la réflexion précédente -> préfixe stable).
 #   --cache-ram reste borné (valeur positive) par principe.
 # ──────────────────────────────────────────────────────────────────────────────
+# Tous les chemins dérivent de $HOME → aucun chemin machine en dur.
 set -euo pipefail
 
 command -v bwrap >/dev/null || { echo "bwrap absent : sudo dnf install -y bubblewrap"; exit 1; }
@@ -62,7 +63,8 @@ export GGML_VK_ALLOW_SYSMEM_FALLBACK=1
 export OMP_NUM_THREADS=8
 export GOMP_CPU_AFFINITY="0-7"
 
-WORK_DIR="/home/NJMER/All/llm-working-dir"
+# $HOME est partagé host<->distrobox : aucun utilisateur codé en dur, le chemin est correct sur toute machine.
+WORK_DIR="$HOME/All/llm-working-dir"
 SLOT_DIR="$WORK_DIR/.slots"
 export MESA_SHADER_CACHE_DIR="$WORK_DIR/.mesa_cache"
 export MESA_SHADER_CACHE_MAX_SIZE="4G"
@@ -72,7 +74,7 @@ export LLAMA_CACHE="$WORK_DIR/.llama-cache"
 
 mkdir -p "$WORK_DIR" "$SLOT_DIR" "$MESA_SHADER_CACHE_DIR" "$LLAMA_CACHE"
 
-LLAMA_DIR="/home/NJMER/llama.cpp/build"                 # binaire + libs (ro)
+LLAMA_DIR="$HOME/llama.cpp/build"                       # binaire + libs (ro)
 
 # ── Modèle : Qwen4-35B-A3B, quant dynamique unsloth UD-Q4_K_XL (~36 Go, 2 fichiers + mmproj).
 #    Pourquoi pas ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M (~33 Go) ? Il marche aussi, mais
@@ -129,7 +131,7 @@ bwrap \
     --tools read_file,write_file,edit_file,grep_search,file_glob_search,exec_shell_command \
     --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0 --presence-penalty 0 \
     --ui-mcp-proxy \
-    --ui-config-file "/home/NJMER/All/llm-working-dir/mcp.json"
+    --ui-config-file "$WORK_DIR/mcp.json"
 # KV q8_0 : le V quantifié exige Flash Attention (-fa on, déjà là).
 # Sampling : valeurs officielles Qwen pour le mode thinking. En reasoning_effort=off, Qwen
 #   recommande temp 0.7 / top-p 0.8 / top-k 20 / presence-penalty 1.5 (à passer par requête).

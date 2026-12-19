@@ -1,67 +1,66 @@
 # Best Coding Conf
 
-Stack LLM locale pour le coding : **un seul serveur chat** — **Qwen4-35B-A3B** (MoE multimodal), servi par `llama.cpp` (Vulkan) dans un jail **bubblewrap** imbriqué dans la distrobox Fedora `llm` (podman rootless / Bazzite).
+Local LLM stack for coding: **a single chat server** — **Qwen4-35B-A3B** (multimodal MoE), served by `llama.cpp` (Vulkan) inside a **bubblewrap** jail nested in the Fedora `llm` distrobox (rootless podman / Bazzite).
 
-## 📦 Composants
+## 📦 Components
 
-| Rôle                                     | Modèle                                            | Alias              | Port | Points clés                                        |
-| ---------------------------------------- | ------------------------------------------------- | ------------------ | ---- | -------------------------------------------------- |
-| Chat (conversation + vision + outils)    | Qwen4-35B-A3B · unsloth UD-Q4_K_XL (~36 Go)       | `qwen4-35b-a3b`    | 8080 | Contexte 256K, speculative decoding MTP, KV q8_0  |
+| Role                                    | Model                                            | Alias              | Port | Key points                                       |
+| --------------------------------------- | ------------------------------------------------ | ------------------ | ---- | ------------------------------------------------ |
+| Chat (conversation + vision + tools)    | Qwen4-35B-A3B · unsloth UD-Q4_K_XL (~36 GB)      | `qwen4-35b-a3b`    | 8080 | 256K context, MTP speculative decoding, KV q8_0  |
 
-> ⚠️ Le serveur FIM (autocomplétion Qwen2.5-Coder-3B :8081) des versions précédentes a été **supprimé** : la stack ne fait que du chat.
-> ⚠️ Un `llama.cpp` récent est obligatoire (support Qwen4 : ggml-org/llama.cpp#33626 et suivantes). Template de chat Jinja embarqué dans le GGUF → `--jinja`.
+> ⚠️ A recent `llama.cpp` build is required (Qwen4 support: ggml-org/llama.cpp#33626 and successors). Chat template (Jinja) is embedded in the GGUF → `--jinja`.
 
-## 🚀 Utilisation
+## 🚀 Usage
 
-Depuis le host **ou** depuis la distrobox (le script se détecte lui-même) :
+From the host **or** from inside the distrobox (the script detects where it runs):
 
 ```bash
-bash llm-stack.sh start     # 1er lancement : téléchargement auto du modèle (~36 Go + mmproj), puis warmup en arrière-plan
-bash llm-stack.sh status    # ✅ / ❌ sur le port 8080
+bash llm-stack.sh start     # first run: automatic model download (~36 GB + mmproj), then background warmup
+bash llm-stack.sh status    # ✅ / ❌ on port 8080
 bash llm-stack.sh stop
 bash llm-stack.sh restart
 bash llm-stack.sh logs      # tail -F ~/llm-logs/main.log
-bash llm-stack.sh warmup    # warmup manuel
+bash llm-stack.sh warmup    # manual warmup
 ```
 
-Logs et pid dans `~/llm-logs/` (`main.log`, `main.pid`, `warmup.log`). L'orchestrateur attend le `/health` du serveur (timeout large : 2 h, pour couvrir un premier téléchargement complet).
+Logs and pid files live in `~/llm-logs/` (`main.log`, `main.pid`, `warmup.log`). The orchestrator waits for the server's `/health` endpoint (generous timeout: 2 h, to cover a full first download).
 
-## 🗂 Fichiers
+## 🗂 Files
 
-| Fichier         | Rôle                                                                                          |
-| --------------- | --------------------------------------------------------------------------------------------- |
-| `llm-stack.sh`  | Orchestrateur : start/stop/restart/status/logs/warmup, health-check, warmup détaché.           |
-| `start-llm.sh`  | Serveur chat : jail bubblewrap + `llama-server`, téléchargement auto du modèle via `-hf`.      |
+| File            | Role                                                                                     |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `llm-stack.sh`  | Orchestrator: start/stop/restart/status/logs/warmup, health check, detached warmup.       |
+| `start-llm.sh`  | Chat server: bubblewrap jail + `llama-server`, automatic model download via `-hf`.        |
 
-## ⚙️ Paramètres notables (`start-llm.sh`)
+## ⚙️ Notable settings (`start-llm.sh`)
 
-- **Modèle** : `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` — la tête MTP est intégrée au GGUF (pas de fichier draft séparé) et le mmproj vision est téléchargé/chargé automatiquement par `-hf` (~1 Go ; `--no-mmproj` pour du texte seul).
-- **Raisonnement** : `--reasoning-effort high` par défaut (`xhigh | high | low | off` — PAS de "medium" ; high = défaut officiel Qwen), surchargeable par requête côté client.
-- **Spéculatif** : `--spec-type draft-mtp --spec-draft-n-max 2` (profondeur 2 = défaut recommandé par unsloth ; retirer les lignes `--spec-*` en cas de souci Vulkan).
-- **Outils activés** : `read_file`, `write_file`, `edit_file`, `grep_search`, `file_glob_search`, `exec_shell_command` (shell exécuté dans le jail).
-- **WebUI + MCP** : `--ui-mcp-proxy` + `--ui-config-file .../mcp.json` (ex. SearXNG distant) — à brancher dans l'UI.
-- **Écritures** limitées à `~/All/llm-working-dir` ; le reste du système est en lecture seule (jail sans `--unshare-net` : le réseau du host est dispo, ce qui permet le `-hf`).
-- **Sampling** (mode thinking) : temp 1.0, top-p 0.95, top-k 20, min-p 0. En `reasoning_effort=off`, Qwen recommande temp 0.7 / top-p 0.8 / top-k 20 / presence-penalty 1.5 (à passer par requête).
-- **KV cache** : q8_0 (exige Flash Attention, `-fa on` déjà actif) ; 10 couches sur 40 seulement en ont un (Qwen Sparse Attention), les 30 autres sont du Gated DeltaNet (état de taille fixe) → `--ctx-checkpoints 8` pour réutiliser le prompt entre les tours.
+- **Model**: `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL` — the MTP head is embedded in the GGUF (no separate draft file) and the vision mmproj is downloaded/loaded automatically by `-hf` (~1 GB; use `--no-mmproj` for text-only).
+- **Reasoning**: `--reasoning-effort high` by default (`xhigh | high | low | off` — NO "medium"; high = official Qwen default), overridable per request from the client.
+- **Speculative decoding**: `--spec-type draft-mtp --spec-draft-n-max 2` (depth 2 = unsloth's recommended default; drop the `--spec-*` lines if you hit Vulkan issues).
+- **Enabled tools**: `read_file`, `write_file`, `edit_file`, `grep_search`, `file_glob_search`, `exec_shell_command` (shell runs inside the jail).
+- **WebUI + MCP**: `--ui-mcp-proxy` + `--ui-config-file .../mcp.json` (e.g. a remote SearXNG) — wire it up in the UI.
+- **Writes** are restricted to `~/All/llm-working-dir`; the rest of the system is read-only (jail without `--unshare-net`: the host network is available, which is what makes `-hf` downloads possible).
+- **Sampling** (thinking mode): temp 1.0, top-p 0.95, top-k 20, min-p 0. With `reasoning_effort=off`, Qwen recommends temp 0.7 / top-p 0.8 / top-k 20 / presence-penalty 1.5 (pass per request).
+- **KV cache**: q8_0 (requires Flash Attention, `-fa on` already set); only 10 of 40 layers have one (Qwen Sparse Attention), the other 30 are Gated DeltaNet (fixed-size state) → `--ctx-checkpoints 8` to reuse the prompt across turns.
 
-## 🧠 Mémoire (iGPU/UMA 780M · 64 Go · GTT 56 Gio)
+## 🧠 Memory (iGPU/UMA 780M · 64 GB · 56 GiB GTT)
 
-| Bloc                                  | Taille         | Où                                                |
+| Block                                 | Size           | Where                                             |
 | ------------------------------------- | -------------- | ------------------------------------------------- |
-| Poids principaux + tête MTP           | ~24,7 Go       | GPU (`-ngl 99`)                                   |
-| Engram (table n-gram, IQ4_NL)         | ~11,5 Go       | CPU (`-ot per_layer_token_embd=CPU`)              |
-| mmproj vision                         | ~1 Go          | GPU                                               |
+| Main weights + MTP head               | ~24.7 GB       | GPU (`-ngl 99`)                                   |
+| Engram (n-gram table, IQ4_NL)         | ~11.5 GB       | CPU (`-ot per_layer_token_embd=CPU`)              |
+| Vision mmproj                         | ~1 GB          | GPU                                               |
 
-Total au pire ≈ 45-48 Go (poids + engram + KV + buffers + cache-ram) : OK sur 64 Go. `--load-mode none` (ancien `--no-mmap`) garde le fix anti double comptage (page cache + buffer Vulkan) ; l'engram est lu entièrement en RAM.
+Worst-case total ≈ 45-48 GB (weights + engram + KV + buffers + RAM cache): fine on 64 GB. `--load-mode none` (old `--no-mmap`) keeps the anti double-counting fix (page cache + Vulkan buffer); the engram is read entirely into RAM.
 
-- ⚠️ **Jamais de 2e instance du modèle** (`llama-bench`, `llama-cli`…) pendant que la stack tourne : GTT à 56 Gio → gel complet du PC.
-- 256K de contexte = plafond, pas un coût : seule la longueur réelle de la conversation ralentit les réponses. Remplir 256K au prefill prend ~15-20 min sur la 780M.
-- Bench maison 780M (llama-bench, sans MTP) : pp2048 ~325 t/s (~255 t/s à 16K de profondeur), tg ~20 t/s.
-- Alternative mémoire (recette unsloth) : `--load-mode mmap --lazy-mode on` → l'engram reste sur le SSD (~11 Go de RAM en moins), mais les poids GPU repassent par le page cache.
+- ⚠️ **Never run a second instance of the model** (`llama-bench`, `llama-cli`…) while the stack is up: with 56 GiB of GTT → the whole PC freezes.
+- 256K context is a ceiling, not a cost: only the actual conversation length slows responses. Filling 256K at prefill takes ~15-20 min on the 780M.
+- Home bench on 780M (llama-bench, without MTP): pp2048 ~325 t/s (~255 t/s at 16K depth), tg ~20 t/s.
+- Memory-saving alternative (unsloth recipe): `--load-mode mmap --lazy-mode on` → the engram stays on the SSD (~11 GB less RAM), but GPU weights go back through the page cache.
 
-## 🔒 Sécurité
+## 🔒 Security
 
-Serveur **sans clé API** avec outils shell/écriture activés et proxy MCP sur `0.0.0.0` (`--allow-unauthenticated-tools`) :
+Server runs **without an API key** with shell/write tools enabled and an MCP proxy on `0.0.0.0` (`--allow-unauthenticated-tools`):
 
-- Toute machine joignant le port 8080 peut piloter les outils (shell dans le jail, écriture dans le dossier de travail) → **LAN de confiance uniquement**, jamais exposé sur Internet (passer par un VPN type Tailscale).
-- La WebUI intégrée marche depuis le LAN ; une page web quelconque ouverte dans un navigateur ne peut pas appeler le serveur (défaut d'origine = localhost, protection active même sans clé).
+- Any machine that can reach port 8080 can drive the tools (shell inside the jail, writes to the working dir) → **trusted LAN only**, never exposed to the Internet (go through a VPN such as Tailscale).
+- The built-in WebUI works from the LAN; any web page open in a browser cannot call the server (default origin = localhost, protection stays active even without a key).

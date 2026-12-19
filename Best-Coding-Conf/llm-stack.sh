@@ -2,13 +2,15 @@
 # Orchestrateur : (re)lance le serveur chat dans le distrobox et vérifie sa santé.
 # Le TÉLÉCHARGEMENT du modèle est géré par start-llm.sh lui-même (download-if-missing).
 # Chat = Qwen4-35B-A3B (MoE Qwen, unsloth UD-Q4_K_XL, multimodal). Plus de serveur FIM.
+# Tous les chemins dérivent de $HOME → aucun chemin machine en dur.
 set -u
 
 LOGDIR="$HOME/llm-logs"
 mkdir -p "$LOGDIR"
 
 CONTAINER="llm"
-MAIN_SCRIPT="/home/NJMER/start-llm.sh"
+# $HOME est partagé host<->distrobox : aucun utilisateur codé en dur, le chemin est correct sur toute machine.
+MAIN_SCRIPT="$HOME/start-llm.sh"
 
 # --- Alias : DOIT correspondre à --alias dans start-llm.sh ---------------------
 CHAT_ALIAS="qwen4-35b-a3b"

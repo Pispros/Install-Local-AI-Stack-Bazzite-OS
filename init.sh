@@ -32,7 +32,7 @@ say "Installing scripts to \$HOME (paths -> $HOME)"
 for f in "${SCRIPTS[@]}"; do
   [ -f "$REPO_DIR/$f" ] || { echo "missing $f in repo"; exit 1; }
   install -m 0755 "$REPO_DIR/$f" "$HOME/$f"
-  # rewrite any absolute /home/<user> (xxx, NJMER, whatever) to the real $HOME
+  # rewrite any absolute /home/<user> path to this machine's real $HOME
   sed -i -E "s#/home/[A-Za-z0-9._-]+#$HOME#g" "$HOME/$f"
 done
 echo "  ✔ llama-server binary path resolves to $HOME/llama.cpp/build in start-llm.sh + start-llm-fast.sh"
